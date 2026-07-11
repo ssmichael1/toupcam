@@ -2,6 +2,13 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 fn main() {
+    // Emit these before any early return: without them cargo caches the
+    // DOCS_RS "skip linking" output and never re-runs this script when the
+    // environment changes back.
+    println!("cargo:rerun-if-env-changed=TOUPCAM_SDK_PATH");
+    println!("cargo:rerun-if-env-changed=DOCS_RS");
+    println!("cargo:rerun-if-changed=build.rs");
+
     // On docs.rs there is no SDK and no network; skip linking entirely so the
     // API docs still build. (docs.rs sets DOCS_RS=1.)
     if env::var_os("DOCS_RS").is_some() {
@@ -87,9 +94,6 @@ fn main() {
 
     // Expose the resolved lib dir to dependent crates via DEP_TOUPCAM_LIB_DIR.
     println!("cargo:lib_dir={}", lib_dir.display());
-
-    println!("cargo:rerun-if-env-changed=TOUPCAM_SDK_PATH");
-    println!("cargo:rerun-if-changed=build.rs");
 }
 
 /// Copies `<lib_dir>/<filename>` into the profile output directory and its
