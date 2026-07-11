@@ -5,6 +5,7 @@ edition = "2021"
 license = "MIT"
 description = "Safe Rust wrapper for the ToupTek (toupcam) USB/GigE camera SDK"
 readme = "README.md"
+repository = "https://github.com/ssmichael1/toupcam"
 keywords = ["toupcam", "touptek", "camera", "astronomy", "astrophotography"]
 categories = ["api-bindings", "science", "hardware-support"]
 rust-version = "1.68"
