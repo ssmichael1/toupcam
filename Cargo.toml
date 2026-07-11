@@ -1,0 +1,3 @@
+[workspace]
+members = ["toupcam-sys", "toupcam"]
+resolver = "2"
