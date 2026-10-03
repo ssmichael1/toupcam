@@ -16,7 +16,8 @@ Mallincam, and others — so these crates work with them too.
 The SDK is proprietary and **not bundled**. Fetch it once:
 
 ```sh
-./download-sdk.sh <url-or-local-zip>   # see the vendor download page in the script header
+./download-sdk.sh                      # pinned, checksum-verified SDK
+./download-sdk.sh <url-or-local-zip>   # or a newer one from the vendor download page
 ```
 
 This unpacks it to a sibling `toupcamsdk/`, which `toupcam-sys` auto-discovers at

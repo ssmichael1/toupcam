@@ -4,54 +4,42 @@
 # `toupcam` / `toupcam-sys` crates.
 #
 # The SDK is proprietary and is NOT bundled with these crates, so it must be
-# obtained from the vendor once per machine. This script downloads and extracts
-# it to a sibling `toupcamsdk/` directory, which `toupcam-sys`'s build script
-# auto-discovers (no TOUPCAM_SDK_PATH needed).
+# fetched once per machine. This script downloads and extracts it to a sibling
+# `toupcamsdk/` directory, which `toupcam-sys`'s build script auto-discovers
+# (no TOUPCAM_SDK_PATH needed).
 #
 # Usage:
-#   ./download-sdk.sh                       # use the built-in default URL
+#   ./download-sdk.sh                       # pinned known-good SDK (checksum-verified)
 #   ./download-sdk.sh <url-or-zip>          # download from a URL or use a local .zip
 #   TOUPCAM_SDK_URL=<url> ./download-sdk.sh  # override the URL via env
-#   TOUPCAM_SDK_SHA256=<hex> ./download-sdk.sh  # verify integrity (recommended)
+#   TOUPCAM_SDK_SHA256=<hex> ./download-sdk.sh  # verify a non-default download
 #
-# The vendor download page (pick the SDK matching your camera line):
-#   ToupTek Astro:  https://www.touptek-astro.com/download/
-#   ToupTek:        https://www.touptek.com/service/downloads.html
-# Copy the "SDK" zip link from there and pass it as the first argument, or set
-# TOUPCAM_SDK_URL. Rebranded OEMs (Altair, Omegon, RisingCam, Meade, …) share
-# this SDK.
+# For a newer SDK, get the "SDK" zip link from the vendor download page and pass
+# it as the first argument:
+#   https://www.touptek-astro.com/download/
+# Rebranded OEMs (Altair, Omegon, RisingCam, Meade, …) share this SDK.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${TOUPCAM_SDK_DEST:-$SCRIPT_DIR/../toupcamsdk}"
 
-# A default URL can be baked in here if you host a known-good copy. Left blank
-# so the script fails loudly rather than fetching a stale/rotted vendor link.
-DEFAULT_URL="${TOUPCAM_SDK_URL:-}"
-SRC="${1:-$DEFAULT_URL}"
+# Known-good SDK the crates were built and tested against (v59.30701.20260128),
+# mirrored as a GitHub release asset because vendor links rot.
+PINNED_URL="https://github.com/ssmichael1/astroviewer/releases/download/toupcam-sdk/toupcamsdk-59.30701.20260128.zip"
+PINNED_SHA256="c6728e10542eb2f42d656e370b1c46c8cbeda3e065c09f7cf73f615bc4661b67"
+
+SRC="${1:-${TOUPCAM_SDK_URL:-$PINNED_URL}}"
+if [[ "$SRC" == "$PINNED_URL" ]]; then
+  EXPECTED_SHA256="${TOUPCAM_SDK_SHA256:-$PINNED_SHA256}"
+else
+  EXPECTED_SHA256="${TOUPCAM_SDK_SHA256:-}"
+fi
 
 if [[ -f "$DEST/inc/toupcam.h" ]]; then
   echo "SDK already present at: $DEST"
   echo "(delete it and re-run to refresh.)"
   exit 0
-fi
-
-if [[ -z "$SRC" ]]; then
-  cat >&2 <<'EOF'
-error: no SDK source given.
-
-Provide the vendor SDK zip as an argument or via TOUPCAM_SDK_URL, e.g.:
-
-  ./download-sdk.sh https://www.touptek-astro.com/upload/download/toupcamsdk.zip
-  ./download-sdk.sh /path/to/toupcamsdk.zip
-  TOUPCAM_SDK_URL=<url> ./download-sdk.sh
-
-Get the link from:
-  https://www.touptek-astro.com/download/   (astronomy cameras)
-  https://www.touptek.com/service/downloads.html
-EOF
-  exit 1
 fi
 
 WORK="$(mktemp -d)"
@@ -74,16 +62,16 @@ else
 fi
 
 # Optional integrity check.
-if [[ -n "${TOUPCAM_SDK_SHA256:-}" ]]; then
+if [[ -n "$EXPECTED_SHA256" ]]; then
   echo "Verifying SHA-256…"
   if command -v shasum >/dev/null 2>&1; then
     ACTUAL="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
   else
     ACTUAL="$(sha256sum "$ZIP" | awk '{print $1}')"
   fi
-  if [[ "$ACTUAL" != "$TOUPCAM_SDK_SHA256" ]]; then
+  if [[ "$ACTUAL" != "$EXPECTED_SHA256" ]]; then
     echo "error: checksum mismatch" >&2
-    echo "  expected: $TOUPCAM_SDK_SHA256" >&2
+    echo "  expected: $EXPECTED_SHA256" >&2
     echo "  actual:   $ACTUAL" >&2
     exit 1
   fi
