@@ -174,7 +174,9 @@ impl Camera {
         self.put_int_via(sys::Toupcam_put_Mode, skip as c_int)
     }
 
-    /// Real-time capture policy: 0 = no realtime, 1 = realtime, 2 = soft realtime.
+    /// Real-time capture policy: 0 = off, 1 = both (minimum frame buffer, and
+    /// the DDR buffer limited to one frame), 2 = soft (minimum frame buffer,
+    /// DDR buffer unchanged).
     pub fn realtime(&self) -> Result<i32> {
         self.get_int_via(sys::Toupcam_get_RealTime)
     }
@@ -312,6 +314,13 @@ impl Camera {
         let mut t = 0;
         check(unsafe { sys::Toupcam_get_RealExpoTime(self.raw(), &mut t) })?;
         Ok(t)
+    }
+
+    /// Actual (realised) gain.
+    pub fn real_exposure_gain(&self) -> Result<u16> {
+        let mut g = 0;
+        check(unsafe { sys::Toupcam_get_RealExpoGain(self.raw(), &mut g) })?;
+        Ok(g)
     }
 
     /// The auto-white-balance ROI.
@@ -876,6 +885,12 @@ pub fn query_serial_number(cam_id: &str) -> Result<String> {
 pub fn replug(cam_id: &str) -> Result<i32> {
     let id = CString::new(cam_id).map_err(|_| Error::InvalidString)?;
     check_val(unsafe { sys::Toupcam_Replug(id.as_ptr()) })
+}
+
+/// Resets the device with the given camera id.
+pub fn reset_device(cam_id: &str) -> Result<()> {
+    let id = CString::new(cam_id).map_err(|_| Error::InvalidString)?;
+    check(unsafe { sys::Toupcam_Reset(id.as_ptr()) })
 }
 
 /// Enables (`true`) or disables (`false`) a device.

@@ -76,7 +76,7 @@ use error::{check, check_val};
 /// Re-export of the raw FFI crate for escape-hatch access to every SDK symbol.
 pub use toupcam_sys as sys;
 
-/// Returns the SDK version string (e.g. `"59.30701.20260128"`).
+/// Returns the SDK version string (e.g. `"62.33366.20261205"`).
 pub fn version() -> String {
     unsafe {
         let ptr = sys::Toupcam_Version();
