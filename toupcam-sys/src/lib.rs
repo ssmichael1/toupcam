@@ -1,4 +1,4 @@
-//! Raw FFI bindings to the ToupTek `toupcam` camera SDK.
+//! Raw FFI bindings to the ToupTek `toupcam` camera SDK (v62.33366.20261205).
 //!
 //! This crate provides unsafe, low-level access to the SDK's functions, structs
 //! and constants. For a safe, idiomatic Rust API, use the
@@ -172,7 +172,8 @@ pub const TOUPCAM_FLAG_FILTERWHEEL: u64 = 0x0000_1000_0000_0000;
 pub const TOUPCAM_FLAG_GIGE: u64 = 0x0000_2000_0000_0000;
 pub const TOUPCAM_FLAG_10GIGE: u64 = 0x0000_4000_0000_0000;
 pub const TOUPCAM_FLAG_5GIGE: u64 = 0x0000_8000_0000_0000;
-pub const TOUPCAM_FLAG_40GIGE: u64 = 0x0001_0000_0000_0000;
+/// CAA. (SDK 59 named this bit `TOUPCAM_FLAG_40GIGE`; SDK 62 reassigned it.)
+pub const TOUPCAM_FLAG_CAA: u64 = 0x0001_0000_0000_0000;
 pub const TOUPCAM_FLAG_AUTOFOCUSER: u64 = 0x0002_0000_0000_0000;
 pub const TOUPCAM_FLAG_LIGHT_SOURCE: u64 = 0x0004_0000_0000_0000;
 pub const TOUPCAM_FLAG_CAMERALINK: u64 = 0x0008_0000_0000_0000;
@@ -206,6 +207,10 @@ pub const TOUPCAM_EVENT_LEVELRANGE: c_uint = 0x000c;
 pub const TOUPCAM_EVENT_AUTOEXPO_CONV: c_uint = 0x000d;
 pub const TOUPCAM_EVENT_AUTOEXPO_CONVFAIL: c_uint = 0x000e;
 pub const TOUPCAM_EVENT_FPNC: c_uint = 0x000f;
+/// Front (raw) frame buffer overflow.
+pub const TOUPCAM_EVENT_FRONT_OVERFLOW: c_uint = 0x0010;
+/// Back (pipelined) frame buffer overflow.
+pub const TOUPCAM_EVENT_BACK_OVERFLOW: c_uint = 0x0011;
 pub const TOUPCAM_EVENT_ERROR: c_uint = 0x0080;
 pub const TOUPCAM_EVENT_DISCONNECTED: c_uint = 0x0081;
 pub const TOUPCAM_EVENT_NOFRAMETIMEOUT: c_uint = 0x0082;
@@ -216,6 +221,8 @@ pub const TOUPCAM_EVENT_EXPO_STOP: c_uint = 0x4001;
 pub const TOUPCAM_EVENT_TRIGGER_ALLOW: c_uint = 0x4002;
 pub const TOUPCAM_EVENT_HEARTBEAT: c_uint = 0x4003;
 pub const TOUPCAM_EVENT_TRIGGER_IN: c_uint = 0x4004;
+/// Hardware event: trigger fail (distinct from [`TOUPCAM_EVENT_TRIGGERFAIL`]).
+pub const TOUPCAM_EVENT_TRIGGER_FAIL: c_uint = 0x4005;
 pub const TOUPCAM_EVENT_FACTORY: c_uint = 0x8001;
 
 // ---------------------------------------------------------------------------
@@ -232,6 +239,10 @@ pub const TOUPCAM_FRAMEINFO_FLAG_GPS: c_uint = 0x0000_0040;
 pub const TOUPCAM_FRAMEINFO_FLAG_AUTOFOCUS: c_uint = 0x0000_0080;
 pub const TOUPCAM_FRAMEINFO_FLAG_COUNT: c_uint = 0x0000_0100;
 pub const TOUPCAM_FRAMEINFO_FLAG_MECHANICALSHUTTER: c_uint = 0x0000_0200;
+/// Horizontal optical black: [`ToupcamFrameInfoV4::hob`] is valid.
+pub const TOUPCAM_FRAMEINFO_FLAG_HOB: c_uint = 0x0000_0400;
+/// Vertical optical black: [`ToupcamFrameInfoV4::vob`] is valid.
+pub const TOUPCAM_FRAMEINFO_FLAG_VOB: c_uint = 0x0000_0800;
 pub const TOUPCAM_FRAMEINFO_FLAG_STILL: c_uint = 0x0000_8000;
 pub const TOUPCAM_FRAMEINFO_FLAG_CG: c_uint = 0x0001_0000;
 
@@ -386,6 +397,24 @@ pub const TOUPCAM_OPTION_DIGITAL_GAIN: c_uint = 0x1001;
 pub const TOUPCAM_OPTION_ANTI_BLOOMING: c_uint = 0x8b;
 pub const TOUPCAM_OPTION_ANTI_BLOOMING_MAX: c_uint = 0x8c;
 pub const TOUPCAM_OPTION_CDS_MAX: c_uint = 0x8d;
+/// \[RW\] Scan type: 0 = area scan, 1 = line scan.
+pub const TOUPCAM_OPTION_SCANTYPE: c_uint = 0x8e;
+/// \[RW\] TDI operation mode: 1 = area, 2 = TDI.
+pub const TOUPCAM_OPTION_OPERATIONMODE: c_uint = 0x8f;
+/// \[RW\] TDI trigger mode: 1 = normal, 2 = both.
+pub const TOUPCAM_OPTION_TDITRIGGERMODE: c_uint = 0x90;
+/// \[RW\] TDI trigger stage (sensor scan stage).
+pub const TOUPCAM_OPTION_TDISTAGE: c_uint = 0x91;
+/// \[RW\] Frame interval, microseconds.
+pub const TOUPCAM_OPTION_FRAMEINTERVAL: c_uint = 0x92;
+/// \[RO\] Frame interval, minimum.
+pub const TOUPCAM_OPTION_FRAMEINTERVAL_MIN: c_uint = 0x93;
+/// \[RO\] Frame interval, maximum.
+pub const TOUPCAM_OPTION_FRAMEINTERVAL_MAX: c_uint = 0x94;
+/// \[RW\] Have [`Toupcam_PullImagePtr`] fill [`ToupcamImagePtr::ptrRaw`]. Default 0.
+pub const TOUPCAM_OPTION_IMAGEPTRRAW: c_uint = 0x95;
+/// \[RW\] Used with [`Toupcam_PullImagePtr`]; see the SDK header. Default 0.
+pub const TOUPCAM_OPTION_IMAGEPTRBOTH: c_uint = 0x96;
 
 // ---------------------------------------------------------------------------
 // Pixel formats (TOUPCAM_PIXELFORMAT_*), used with OPTION_PIXEL_FORMAT.
@@ -705,13 +734,52 @@ pub struct ToupcamFrameInfoV3 {
 #[derive(Clone, Copy)]
 pub struct ToupcamFrameInfoV4 {
     pub v3: ToupcamFrameInfoV3,
-    pub reserved: c_uint,
+    /// Horizontal optical black (valid with `TOUPCAM_FRAMEINFO_FLAG_HOB`).
+    /// With [`vob`](Self::vob), occupies what SDK 59 declared as one
+    /// `reserved: c_uint`; the struct layout is unchanged.
+    pub hob: c_ushort,
+    /// Vertical optical black (valid with `TOUPCAM_FRAMEINFO_FLAG_VOB`).
+    pub vob: c_ushort,
     pub uLum: c_uint,
     pub uFV: u64,
     pub timecount: u64,
     pub framecount: c_uint,
     pub tricount: c_uint,
     pub gps: ToupcamGps,
+}
+
+/// A frame buffer lent by the SDK (`ToupcamImagePtr`), filled by
+/// [`Toupcam_PullImagePtr`] / [`Toupcam_WaitImagePtr`] and handed back with
+/// [`Toupcam_PushImagePtr`].
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ToupcamImagePtr {
+    /// Buffer id to pass to [`Toupcam_PushImagePtr`]; 0 is reserved as invalid.
+    pub id: c_uint,
+    /// A `TOUPCAM_PIXELFORMAT_*` value.
+    pub pixelFormat: c_uchar,
+    /// See `TOUPCAM_OPTION_RGB`.
+    pub ergb: c_uchar,
+    /// See [`Toupcam_SnapR`].
+    pub snapR: c_uchar,
+    /// `ToupcamFrameInfo` version (>= 4).
+    pub infoVer: c_uchar,
+    pub reserved: c_uint,
+    /// Stride of the RAW data; 0 means the image width (no padding).
+    pub strideRaw: c_uint,
+    pub ptrInfo: *mut ToupcamFrameInfoV4,
+    pub usrPtr: *mut c_void,
+    /// RAW data; see `TOUPCAM_OPTION_IMAGEPTRRAW`.
+    pub ptrRaw: *mut c_void,
+    pub ptr8: *mut c_uchar,
+    pub ptr16: *mut c_ushort,
+}
+
+impl Default for ToupcamImagePtr {
+    fn default() -> Self {
+        // Safe: plain-old-data (integers and nullable raw pointers).
+        unsafe { std::mem::zeroed() }
+    }
 }
 
 /// Self-trigger configuration (`ToupcamSelfTrigger`).
@@ -876,7 +944,7 @@ pub type PTOUPCAM_DEMOSAIC_CALLBACK = Option<
 // ---------------------------------------------------------------------------
 
 extern "C" {
-    /// Returns the SDK version string (e.g. `"59.30701.20260128"`).
+    /// Returns the SDK version string (e.g. `"62.33366.20261205"`).
     pub fn Toupcam_Version() -> *const c_char;
 
     /// Enumerates connected cameras into `arr` (capacity [`TOUPCAM_MAX`]),
@@ -896,6 +964,11 @@ extern "C" {
 
     /// Closes the handle. Never use it afterwards. Do not call from a callback.
     pub fn Toupcam_Close(h: HToupcam);
+
+    /// Loads a configuration. `strPara`: NULL or `""` = from EEPROM (address
+    /// 0); `"eeprom=???"` = from EEPROM at address `0x???`; otherwise the path
+    /// of an `.ini` or `.json` file.
+    pub fn Toupcam_Load(h: HToupcam, strPara: *const c_char) -> HRESULT;
 
     // -- Streaming / capture ------------------------------------------------
 
@@ -940,6 +1013,17 @@ extern "C" {
     /// Requests `nNumber` RAW still images.
     pub fn Toupcam_SnapR(h: HToupcam, nResolutionIndex: c_uint, nNumber: c_uint) -> HRESULT;
 
+    /// Still snap (V2): `nNumber` images in the `eRGB` layout (see
+    /// `TOUPCAM_OPTION_RGB`); `usrPtr` comes back in
+    /// [`ToupcamImagePtr::usrPtr`].
+    pub fn Toupcam_SnapV2(
+        h: HToupcam,
+        nResolutionIndex: c_uint,
+        nNumber: c_uint,
+        eRGB: c_int,
+        usrPtr: *mut c_void,
+    ) -> HRESULT;
+
     /// Software trigger: `0xffff` = continuous, `0` = cancel, else number of frames.
     pub fn Toupcam_Trigger(h: HToupcam, nNumber: c_ushort) -> HRESULT;
 
@@ -965,6 +1049,30 @@ extern "C" {
     ) -> HRESULT;
 
     // -- Pull image ---------------------------------------------------------
+
+    /// Zero-copy pull: lends the SDK's own frame buffer through `ptrImage`
+    /// instead of copying. `bStill` selects still vs live. Every buffer
+    /// obtained must be returned exactly once with [`Toupcam_PushImagePtr`]
+    /// and not touched afterwards; unreturned buffers stay valid across
+    /// [`Toupcam_Stop`] and are invalidated by [`Toupcam_Close`].
+    pub fn Toupcam_PullImagePtr(
+        h: HToupcam,
+        bStill: c_int,
+        ptrImage: *mut ToupcamImagePtr,
+    ) -> HRESULT;
+
+    /// Returns the buffer with id [`ToupcamImagePtr::id`] to the SDK for reuse.
+    /// Buffers may be returned in any order, each only once.
+    pub fn Toupcam_PushImagePtr(h: HToupcam, ptrId: c_uint) -> HRESULT;
+
+    /// Waits up to `waitMS` for a frame, then lends it like
+    /// [`Toupcam_PullImagePtr`] (`waitMS = 0` is identical to it).
+    pub fn Toupcam_WaitImagePtr(
+        h: HToupcam,
+        waitMS: c_uint,
+        bStill: c_int,
+        ptrImage: *mut ToupcamImagePtr,
+    ) -> HRESULT;
 
     /// Pulls the latest frame (V4). `bStill` selects still vs live; `bits`/
     /// `rowPitch` control format (0 = defaults). See the header for the
@@ -1128,6 +1236,8 @@ extern "C" {
     pub fn Toupcam_get_ExpoTime(h: HToupcam, Time: *mut c_uint) -> HRESULT;
     pub fn Toupcam_put_ExpoTime(h: HToupcam, Time: c_uint) -> HRESULT;
     pub fn Toupcam_get_RealExpoTime(h: HToupcam, Time: *mut c_uint) -> HRESULT;
+    /// Actual (realised) gain.
+    pub fn Toupcam_get_RealExpoGain(h: HToupcam, Gain: *mut c_ushort) -> HRESULT;
     pub fn Toupcam_get_ExpTimeRange(
         h: HToupcam,
         nMin: *mut c_uint,
@@ -1300,6 +1410,37 @@ extern "C" {
     /// Gets a `TOUPCAM_OPTION_*` value.
     pub fn Toupcam_get_Option(h: HToupcam, iOption: c_uint, piValue: *mut c_int) -> HRESULT;
 
+    /// Sets an integer feature by name (`strName` is case-insensitive).
+    pub fn Toupcam_put_Int(h: HToupcam, strName: *const c_char, iValue: c_int) -> HRESULT;
+    /// Gets an integer feature by name.
+    pub fn Toupcam_get_Int(h: HToupcam, strName: *const c_char, piValue: *mut c_int) -> HRESULT;
+    /// Sets a string feature by name.
+    pub fn Toupcam_put_Str(
+        h: HToupcam,
+        strName: *const c_char,
+        strValue: *const c_char,
+    ) -> HRESULT;
+    /// Gets a string feature by name into `strValue` (an output buffer; the
+    /// header says 128 bytes are always sufficient).
+    pub fn Toupcam_get_Str(
+        h: HToupcam,
+        strName: *const c_char,
+        strValue: *mut c_char,
+    ) -> HRESULT;
+    /// Gets the entries of an enumeration feature by name. The header does not
+    /// document the array capacities; see the vendor documentation.
+    ///
+    /// Not declared on macOS: the 62.33366.20261205 `libtoupcam.dylib` does not
+    /// export this symbol, although the header and the Linux libraries have it.
+    #[cfg(not(target_os = "macos"))]
+    pub fn Toupcam_get_Enum(
+        h: HToupcam,
+        strName: *const c_char,
+        pNumber: *mut c_int,
+        arrValue: *mut c_int,
+        arrString: *mut *const c_char,
+    ) -> HRESULT;
+
     /// Query supported pixel formats: `cmd = -1` returns the count, else the
     /// n-th `TOUPCAM_PIXELFORMAT_*`.
     pub fn Toupcam_get_PixelFormatSupport(
@@ -1309,6 +1450,8 @@ extern "C" {
     ) -> HRESULT;
     /// Human-readable name of a `TOUPCAM_PIXELFORMAT_*` value.
     pub fn Toupcam_get_PixelFormatName(pixelFormat: c_int) -> *const c_char;
+    /// Bit depth of a `TOUPCAM_PIXELFORMAT_*` value.
+    pub fn Toupcam_get_PixelFormatBitdepth(pixelFormat: c_int) -> c_int;
 
     // -- Binning (hardware) -------------------------------------------------
 
@@ -1468,8 +1611,25 @@ extern "C" {
 
     // -- Config / device management -----------------------------------------
 
+    /// Reads `len` bytes of the item named `key` into `pData`.
+    pub fn Toupcam_readPtr(
+        h: HToupcam,
+        key: *const c_char,
+        len: c_int,
+        pData: *mut c_void,
+    ) -> HRESULT;
+    /// Writes `len` bytes from `pData` to the item named `key`.
+    pub fn Toupcam_writePtr(
+        h: HToupcam,
+        key: *const c_char,
+        len: c_int,
+        pData: *const c_void,
+    ) -> HRESULT;
+
     pub fn Toupcam_export_Cfg(h: HToupcam, filePath: *const c_char) -> HRESULT;
     pub fn Toupcam_Replug(camId: *const c_char) -> HRESULT;
+    /// Resets the device with the given camera id.
+    pub fn Toupcam_Reset(camId: *const c_char) -> HRESULT;
     pub fn Toupcam_Enable(camId: *const c_char, enable: c_int) -> HRESULT;
     /// Firmware update from a `.ufw` file. Do not interrupt power/USB.
     pub fn Toupcam_Update(

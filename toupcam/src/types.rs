@@ -254,6 +254,10 @@ pub enum Event {
     AutoExpoConvFail,
     /// Fix-pattern-noise correction status changed.
     Fpnc,
+    /// The front (raw) frame buffer overflowed.
+    FrontOverflow,
+    /// The back (pipelined) frame buffer overflowed.
+    BackOverflow,
     /// A generic error occurred.
     Error,
     /// The camera was disconnected.
@@ -274,6 +278,9 @@ pub enum Event {
     Heartbeat,
     /// Hardware event: trigger input.
     TriggerIn,
+    /// Hardware event: trigger failed (the hardware counterpart of
+    /// [`TriggerFail`](Event::TriggerFail)).
+    HardwareTriggerFail,
     /// Factory settings restored.
     Factory,
     /// An event code not recognised by this crate.
@@ -297,6 +304,8 @@ impl Event {
             sys::TOUPCAM_EVENT_AUTOEXPO_CONV => Event::AutoExpoConv,
             sys::TOUPCAM_EVENT_AUTOEXPO_CONVFAIL => Event::AutoExpoConvFail,
             sys::TOUPCAM_EVENT_FPNC => Event::Fpnc,
+            sys::TOUPCAM_EVENT_FRONT_OVERFLOW => Event::FrontOverflow,
+            sys::TOUPCAM_EVENT_BACK_OVERFLOW => Event::BackOverflow,
             sys::TOUPCAM_EVENT_ERROR => Event::Error,
             sys::TOUPCAM_EVENT_DISCONNECTED => Event::Disconnected,
             sys::TOUPCAM_EVENT_NOFRAMETIMEOUT => Event::NoFrameTimeout,
@@ -307,6 +316,7 @@ impl Event {
             sys::TOUPCAM_EVENT_TRIGGER_ALLOW => Event::TriggerAllow,
             sys::TOUPCAM_EVENT_HEARTBEAT => Event::Heartbeat,
             sys::TOUPCAM_EVENT_TRIGGER_IN => Event::TriggerIn,
+            sys::TOUPCAM_EVENT_TRIGGER_FAIL => Event::HardwareTriggerFail,
             sys::TOUPCAM_EVENT_FACTORY => Event::Factory,
             other => Event::Unknown(other),
         }
@@ -583,6 +593,11 @@ impl PixelFormat {
             sys::TOUPCAM_PIXELFORMAT_HDR14HL => PixelFormat::Hdr14Hl,
             other => PixelFormat::Other(other),
         }
+    }
+
+    /// The SDK's bit depth for this format.
+    pub fn bit_depth(self) -> i32 {
+        unsafe { sys::Toupcam_get_PixelFormatBitdepth(self.as_raw()) }
     }
 
     /// The SDK's human-readable name for this format (e.g. `"RAW16"`).

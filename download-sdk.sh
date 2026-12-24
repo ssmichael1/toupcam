@@ -24,10 +24,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${TOUPCAM_SDK_DEST:-$SCRIPT_DIR/../toupcamsdk}"
 
-# Known-good SDK the crates were built and tested against (v59.30701.20260128),
+# Known-good SDK the crates were built and tested against (v62.33366.20261205),
 # mirrored as a GitHub release asset because vendor links rot.
-PINNED_URL="https://github.com/ssmichael1/astroviewer/releases/download/toupcam-sdk/toupcamsdk-59.30701.20260128.zip"
-PINNED_SHA256="c6728e10542eb2f42d656e370b1c46c8cbeda3e065c09f7cf73f615bc4661b67"
+PINNED_URL="https://github.com/ssmichael1/astroviewer/releases/download/toupcam-sdk/toupcamsdk-62.33366.20261205.zip"
+PINNED_SHA256="95e04398a9f5c2a01d80efdc0a8795926b6b2e741d0176754cce30ffc45b413a"
 
 SRC="${1:-${TOUPCAM_SDK_URL:-$PINNED_URL}}"
 if [[ "$SRC" == "$PINNED_URL" ]]; then
